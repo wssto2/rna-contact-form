@@ -10,6 +10,10 @@ yarn install
 yarn serve
 ```
 
+For the interior photo slider, the vehicle API can return `interiorPhotos` as
+an array of image URLs or objects containing `photoMid` (or `photo_mid`) URLs.
+The slider is shown for 2–7 interior photos.
+
 ### Compiles and minifies for production
 ```
 yarn build

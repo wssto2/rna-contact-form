@@ -31,24 +31,38 @@
           <div class="vehicle-column">
             <h3 class="column-heading">{{ trans('selected_vehicle') }}</h3>
 
-            <div v-if="hasThreeSixty" style="position:relative;">
+            <div v-if="hasThreeSixty || hasExteriorPhotoSlider || (hasInteriorPhotoSlider && vehicleThumbnailUrl)" class="vehicle-gallery">
               <div
-                v-show="(hasThreeSixty && showCarouselPointer) || (getVehicleInfo('interior_photo') && !showCarouselPointer)"
+                v-show="(hasThreeSixty && showCarouselPointer && !(showInteriorPhotos ? hasInteriorPhotoSlider : hasExteriorPhotoSlider)) || (getVehicleInfo('interior_photo') && !hasInteriorPhotoSlider && !showCarouselPointer)"
                 class="threeSixtyPointer"></div>
-              <vue-product-360 v-if="hasThreeSixty && !showInteriorPhotos" :style="{ cursor: cursorStyle }"
+              <vue-slick-carousel v-if="hasExteriorPhotoSlider && !showInteriorPhotos"
+                :key="'exterior-' + exteriorSliderImages.length" class="vehicle-photo-slider" :arrows="true" :dots="true">
+                <div v-for="(photo, index) in exteriorSliderImages" :key="index">
+                  <img :src="photo" :alt="getVehicleInfo('name')" draggable="false">
+                </div>
+              </vue-slick-carousel>
+              <vue-product-360 v-if="hasThreeSixty && !hasExteriorPhotoSlider && !showInteriorPhotos" :style="{ cursor: cursorStyle }"
                 :images="threeSixtyImages" @starting="showCarouselPointer = false, cursorStyle = 'grabbing'"
                 @stopping="showCarouselPointer = true, cursorStyle = 'grab'" />
 
-              <vue-panellum v-if="showInteriorPhotos && getVehicleInfo('interior_photo')"
+              <img v-if="!hasThreeSixty && !hasExteriorPhotoSlider && !showInteriorPhotos"
+                :src="vehicleThumbnailUrl" alt="">
+              <vue-slick-carousel v-if="hasInteriorPhotoSlider && showInteriorPhotos"
+                :key="'interior-' + interiorSliderImages.length" class="vehicle-photo-slider" :arrows="true" :dots="true">
+                <div v-for="(photo, index) in interiorSliderImages" :key="index">
+                  <img :src="photo" :alt="getVehicleInfo('name')" draggable="false">
+                </div>
+              </vue-slick-carousel>
+              <vue-panellum v-if="showInteriorPhotos && !hasInteriorPhotoSlider && getVehicleInfo('interior_photo')"
                 :src="getVehicleInfo('interior_photo')" style="height: 173px;"></vue-panellum>
 
-              <div class="threeSixtySwitch" v-if="getVehicleInfo('interior_photo')">
+              <div class="threeSixtySwitch" v-if="getVehicleInfo('interior_photo') || hasInteriorPhotoSlider">
                 <div>
-                  <span class="switchText left custom" @click="changeSwitch('left')" data-direction="left">{{
+                  <span :class="['switchText', 'left', {'active-switch': !showInteriorPhotos}]" @click="changeSwitch('left')" data-direction="left">{{
                     trans('exterior') }}</span>
-                  <span class="switchText right" @click="changeSwitch('right')" data-direction="right">{{
+                  <span :class="['switchText', 'right', {'active-switch': showInteriorPhotos}]" @click="changeSwitch('right')" data-direction="right">{{
                     trans('interior') }}</span>
-                  <div class="active" onload="changeSwitch('left')"></div>
+                  <div :class="['active', {'right': showInteriorPhotos}]"></div>
                 </div>
               </div>
             </div>
@@ -207,7 +221,9 @@ import LegalAccordion from "./components/LegalAccordion.vue";
 import CityComboField from "./components/CityComboField.vue";
 import VueProduct360 from "@deviznet/vue-product-360";
 import VuePanellum from 'vue-pannellum';
+import VueSlickCarousel from 'vue-slick-carousel';
 
+import 'vue-slick-carousel/dist/vue-slick-carousel.css';
 import './assets/css/base.css';
 
 export default {
@@ -251,7 +267,8 @@ export default {
     TextareaField,
     CityComboField,
     VueProduct360,
-    VuePanellum
+    VuePanellum,
+    VueSlickCarousel
   },
 
   created() {
@@ -434,6 +451,49 @@ export default {
       }
 
       return this.vehicleInfo.photos.map((p) => p.url);
+    },
+
+    hasExteriorPhotoSlider() {
+      const photos = this.getVehicleInfo('photos', []);
+      return Number(this.getVehicleInfo('new_vehicle')) === 1 && photos.length >= 2 && photos.length <= 7;
+    },
+
+    exteriorSliderImages() {
+      return this.getVehicleInfo('photos', []).map((photo) => {
+        if (Number(photo.source) === 3 || Number(photo.source) === 4) {
+          return photo.url;
+        }
+
+        return `https://static.rabljena-vozila.com/${this.params.country}/rabljena_vozila/${this.params.vehicleId}/1/${photo.id}`;
+      });
+    },
+
+    interiorPhotos() {
+      const photos = this.getVehicleInfo('interiorPhotos', []);
+      if (!Array.isArray(photos)) {
+        throw new TypeError('interiorPhotos must be an array');
+      }
+
+      return photos;
+    },
+
+    hasInteriorPhotoSlider() {
+      return this.interiorPhotos.length >= 2 && this.interiorPhotos.length <= 7;
+    },
+
+    interiorSliderImages() {
+      if (!this.hasInteriorPhotoSlider) {
+        return [];
+      }
+
+      return this.interiorPhotos.map((photo) => {
+        const url = typeof photo === 'string' ? photo : photo && (photo.photoMid || photo.photo_mid);
+        if (typeof url !== 'string' || !url.trim()) {
+          throw new TypeError('Each interior photo must contain an image URL');
+        }
+
+        return url;
+      });
     },
 
     selectedConcessionaire() {
@@ -816,29 +876,7 @@ export default {
     },
 
     changeSwitch(direction) {
-      let element = document.querySelector('div.threeSixtySwitch div div.active');
-      let textElements = document.querySelectorAll('div.threeSixtySwitch div span');
-
-      textElements.forEach(span => {
-        span.classList.remove('active-switch');
-        span.classList.remove('custom');
-      });
-
-      if (!element.classList.contains(direction)) {
-        if (direction === 'left') {
-          element.classList.remove('right');
-          element.classList.add(direction);
-          this.showInteriorPhotos = false;
-        }
-        if (direction === 'right') {
-          element.classList.remove('left');
-          element.classList.add(direction);
-          this.showInteriorPhotos = true;
-        }
-      }
-
-      const clickedSpan = document.querySelector(`div.threeSixtySwitch div span.${direction}`);
-      clickedSpan.classList.add('active-switch');
+      this.showInteriorPhotos = direction === 'right';
     },
 
     formatMileage(mileage) {
